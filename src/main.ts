@@ -1,0 +1,97 @@
+import { Notice, Plugin, WorkspaceLeaf } from "obsidian";
+import { DidaApiClient } from "./dida-api";
+import { DidaDashboardView, VIEW_TYPE_DIDA_DASHBOARD } from "./dashboard-view";
+import { DidaDashboardSettingTab } from "./settings-tab";
+import {
+  DashboardData,
+  DEFAULT_SETTINGS,
+  DidaDashboardSettings,
+  DidaProject,
+  DidaTask
+} from "./types";
+
+export default class DidaDashboardPlugin extends Plugin {
+  settings: DidaDashboardSettings = DEFAULT_SETTINGS;
+
+  async onload(): Promise<void> {
+    await this.loadSettings();
+
+    this.registerView(
+      VIEW_TYPE_DIDA_DASHBOARD,
+      (leaf: WorkspaceLeaf) => new DidaDashboardView(leaf, this)
+    );
+
+    this.addRibbonIcon("list-checks", "Dida Dashboard", () => {
+      void this.activateView();
+    });
+
+    this.addCommand({
+      id: "open-dida-dashboard",
+      name: "Open Dida Dashboard",
+      callback: () => {
+        void this.activateView();
+      }
+    });
+
+    this.addSettingTab(new DidaDashboardSettingTab(this));
+
+    if (this.settings.autoOpenDashboard) {
+      this.app.workspace.onLayoutReady(() => {
+        void this.activateView();
+      });
+    }
+  }
+
+  onunload(): void {
+    this.app.workspace.detachLeavesOfType(VIEW_TYPE_DIDA_DASHBOARD);
+  }
+
+  async loadSettings(): Promise<void> {
+    this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
+  }
+
+  async saveSettings(): Promise<void> {
+    await this.saveData(this.settings);
+  }
+
+  async activateView(): Promise<void> {
+    const leaves = this.app.workspace.getLeavesOfType(VIEW_TYPE_DIDA_DASHBOARD);
+    const leaf = leaves[0] ?? this.app.workspace.getRightLeaf(false);
+
+    if (!leaf) {
+      new Notice("Could not open Dida Dashboard.");
+      return;
+    }
+
+    await leaf.setViewState({ type: VIEW_TYPE_DIDA_DASHBOARD, active: true });
+    this.app.workspace.revealLeaf(leaf);
+  }
+
+  async testConnection(): Promise<DidaProject[]> {
+    return this.createClient().testConnection();
+  }
+
+  async loadDashboardData(): Promise<DashboardData> {
+    const inboxNames = this.settings.inboxProjectNames
+      .split(",")
+      .map((name) => name.trim())
+      .filter(Boolean);
+
+    return this.createClient().getDashboardData(this.settings.upcomingDays, inboxNames);
+  }
+
+  async completeTask(projectId: string, taskId: string): Promise<void> {
+    await this.createClient().completeTask(projectId, taskId);
+  }
+
+  async refreshTask(projectId: string, taskId: string): Promise<DidaTask> {
+    return this.createClient().getTask(projectId, taskId);
+  }
+
+  private createClient(): DidaApiClient {
+    return new DidaApiClient({
+      apiBaseUrl: this.settings.apiBaseUrl,
+      apiToken: this.settings.apiToken
+    });
+  }
+}

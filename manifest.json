@@ -1,0 +1,10 @@
+{
+  "id": "dida-dashboard",
+  "name": "Dida Dashboard",
+  "version": "0.1.0",
+  "minAppVersion": "1.5.0",
+  "description": "Show Dida365 tasks inside Obsidian without syncing them into Markdown.",
+  "author": "",
+  "authorUrl": "",
+  "isDesktopOnly": false
+}

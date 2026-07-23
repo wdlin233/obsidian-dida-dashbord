@@ -1,0 +1,8 @@
+node_modules/
+.DS_Store
+
+# Local development output
+*.log
+
+# Keep main.js when packaging the plugin manually; ignore sourcemaps if dev builds create them.
+*.map
