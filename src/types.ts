@@ -42,6 +42,29 @@ export interface DidaTask {
 export interface DashboardTask extends DidaTask {
   projectName: string;
   projectColor?: string;
+  tagColors?: Record<string, string>;
+}
+
+export interface DidaTag {
+  name?: string;
+  label?: string;
+  color?: string;
+}
+
+export interface CreateTaskInput {
+  title: string;
+  projectId: string;
+  dueDate?: string;
+  tags?: string[];
+  isAllDay?: boolean;
+  timeZone?: string;
+}
+
+export interface UpdateTaskInput extends Omit<DidaTask, "dueDate" | "startDate"> {
+  projectId: string;
+  title: string;
+  dueDate?: string | null;
+  startDate?: string | null;
 }
 
 export interface DidaProjectData {
@@ -51,7 +74,7 @@ export interface DidaProjectData {
 }
 
 export interface DashboardGroup {
-  id: "overdue" | "today" | "tomorrow" | "nextSeven" | "noDate";
+  id: "overdue" | "today" | "tomorrow" | "nextSeven" | "farFuture" | "noDate";
   title: string;
   tasks: DashboardTask[];
 }
@@ -64,6 +87,7 @@ export interface DashboardData {
   today: DashboardTask[];
   tomorrow: DashboardTask[];
   nextSeven: DashboardTask[];
+  farFuture: DashboardTask[];
   noDate: DashboardTask[];
   inbox: DashboardTask[];
   fetchedAt: Date;

@@ -1,11 +1,14 @@
 import { requestUrl } from "obsidian";
 import {
+  CreateTaskInput,
   DashboardData,
   DashboardGroup,
   DashboardTask,
   DidaProject,
   DidaProjectData,
-  DidaTask
+  DidaTag,
+  DidaTask,
+  UpdateTaskInput
 } from "./types";
 
 interface DidaApiOptions {
@@ -36,6 +39,10 @@ export class DidaApiClient {
     return this.request<DidaProject[]>("/project");
   }
 
+  async listTags(): Promise<DidaTag[]> {
+    return this.request<DidaTag[]>("/tag");
+  }
+
   async getProjectData(projectId: string): Promise<DidaProjectData> {
     return this.request<DidaProjectData>(`/project/${encodeURIComponent(projectId)}/data`);
   }
@@ -46,6 +53,14 @@ export class DidaApiClient {
     );
   }
 
+  async createTask(input: CreateTaskInput): Promise<DidaTask> {
+    return this.request<DidaTask>("/task", "POST", input);
+  }
+
+  async updateTask(task: UpdateTaskInput): Promise<DidaTask> {
+    return this.request<DidaTask>(`/task/${encodeURIComponent(task.id)}`, "POST", task);
+  }
+
   async completeTask(projectId: string, taskId: string): Promise<void> {
     await this.request<void>(
       `/project/${encodeURIComponent(projectId)}/task/${encodeURIComponent(taskId)}/complete`,
@@ -53,8 +68,16 @@ export class DidaApiClient {
     );
   }
 
+  async deleteTask(projectId: string, taskId: string): Promise<void> {
+    await this.request<void>(
+      `/project/${encodeURIComponent(projectId)}/task/${encodeURIComponent(taskId)}`,
+      "DELETE"
+    );
+  }
+
   async getDashboardData(upcomingDays: number, inboxNames: string[]): Promise<DashboardData> {
     const projects = (await this.listProjects()).filter((project) => !project.closed);
+    const tagColors = await this.getTagColors();
     const projectData = await Promise.all(
       projects.map(async (project) => {
         try {
@@ -72,7 +95,8 @@ export class DidaApiClient {
           ...task,
           projectId: task.projectId || data.project.id,
           projectName: data.project.name,
-          projectColor: data.project.color
+          projectColor: data.project.color,
+          tagColors
         }))
       )
       .filter((task) => !isCompleted(task))
@@ -81,7 +105,23 @@ export class DidaApiClient {
     return buildDashboardData(allTasks, projects, upcomingDays, inboxNames);
   }
 
-  private async request<T>(path: string, method = "GET"): Promise<T> {
+  private async getTagColors(): Promise<Record<string, string>> {
+    try {
+      const tags = await this.listTags();
+      return tags.reduce<Record<string, string>>((colors, tag) => {
+        const name = tag.name || tag.label;
+        if (name && tag.color) {
+          colors[name] = tag.color;
+        }
+        return colors;
+      }, {});
+    } catch (error) {
+      console.warn("Failed to load Dida tags", error);
+      return {};
+    }
+  }
+
+  private async request<T>(path: string, method = "GET", body?: unknown): Promise<T> {
     if (!this.apiToken) {
       throw new DidaApiError("Missing Dida365 API token.");
     }
@@ -91,14 +131,16 @@ export class DidaApiClient {
       method,
       headers: {
         Authorization: `Bearer ${this.apiToken}`,
-        Accept: "application/json"
+        Accept: "application/json",
+        "Content-Type": "application/json"
       },
+      body: body ? JSON.stringify(body) : undefined,
       throw: false
     });
 
     if (response.status < 200 || response.status >= 300) {
-      const body = response.text ? ` ${response.text}` : "";
-      throw new DidaApiError(`Dida365 API request failed.${body}`, response.status);
+      const responseBody = response.text ? ` ${response.text}` : "";
+      throw new DidaApiError(`Dida365 API request failed.${responseBody}`, response.status);
     }
 
     if (!response.text) {
@@ -140,6 +182,11 @@ export function buildDashboardData(
     return Boolean(taskDate && taskDate > tomorrow && taskDate <= upcomingEnd);
   });
 
+  const farFuture = allTasks.filter((task) => {
+    const taskDate = getTaskDay(task);
+    return Boolean(taskDate && taskDate > upcomingEnd);
+  });
+
   const noDate = allTasks.filter((task) => !getTaskDay(task));
   const inbox = allTasks.filter((task) =>
     normalizedInboxNames.includes(normalizeName(task.projectName))
@@ -150,6 +197,7 @@ export function buildDashboardData(
     { id: "today", title: "今天", tasks: todayTasks },
     { id: "tomorrow", title: "明天", tasks: tomorrowTasks },
     { id: "nextSeven", title: "最近7天", tasks: nextSeven },
+    { id: "farFuture", title: "更远", tasks: farFuture },
     { id: "noDate", title: "无日期", tasks: noDate }
   ];
 
@@ -161,6 +209,7 @@ export function buildDashboardData(
     today: todayTasks,
     tomorrow: tomorrowTasks,
     nextSeven,
+    farFuture,
     noDate,
     inbox,
     fetchedAt: new Date()
@@ -203,6 +252,14 @@ export function groupsForTasks(tasks: DashboardTask[]): DashboardGroup[] {
       tasks: tasks.filter((task) => {
         const taskDate = getTaskDay(task);
         return Boolean(taskDate && taskDate > tomorrow && taskDate <= upcomingEnd);
+      })
+    },
+    {
+      id: "farFuture",
+      title: "更远",
+      tasks: tasks.filter((task) => {
+        const taskDate = getTaskDay(task);
+        return Boolean(taskDate && taskDate > upcomingEnd);
       })
     },
     {
@@ -285,6 +342,10 @@ export function addDays(date: Date, days: number): Date {
   const next = new Date(date);
   next.setDate(next.getDate() + days);
   return next;
+}
+
+export function toApiDate(value: Date): string {
+  return value.toISOString();
 }
 
 function getDateOnly(value?: string): Date | null {

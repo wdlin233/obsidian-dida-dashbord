@@ -1,12 +1,15 @@
-import { ItemView, Notice, setIcon, WorkspaceLeaf } from "obsidian";
+import { ItemView, Menu, Modal, Notice, Setting, setIcon, WorkspaceLeaf } from "obsidian";
 import DidaDashboardPlugin from "./main";
 import {
+  addDays,
   countProjectTasks,
   formatDueLabel,
   getRecentSevenTasks,
-  groupsForTasks
+  groupsForTasks,
+  startOfLocalDay,
+  toApiDate
 } from "./dida-api";
-import { DashboardData, DashboardGroup, DashboardTask, DidaProject } from "./types";
+import { CreateTaskInput, DashboardData, DashboardGroup, DashboardTask, DidaProject } from "./types";
 
 export const VIEW_TYPE_DIDA_DASHBOARD = "dida-dashboard-view";
 
@@ -205,6 +208,15 @@ export class DidaDashboardView extends ItemView {
       cls: "dida-main__updated",
       text: this.isLoading ? "刷新中..." : data.fetchedAt.toLocaleTimeString()
     });
+    const addButton = actions.createEl("button", {
+      cls: "dida-icon-button",
+      attr: { "aria-label": "添加任务", title: "添加任务" }
+    });
+    setIcon(addButton, "plus");
+    addButton.addEventListener("click", () => {
+      this.openAddTaskModal();
+    });
+
     const refreshButton = actions.createEl("button", {
       cls: "dida-icon-button",
       attr: { "aria-label": "刷新", title: "刷新" }
@@ -232,7 +244,7 @@ export class DidaDashboardView extends ItemView {
     const filter = this.selectedFilter;
 
     if (filter.type === "all") {
-      return data.groups.filter((group) => group.id !== "noDate" || group.tasks.length > 0);
+      return data.groups;
     }
 
     if (filter.type === "today") {
@@ -270,9 +282,13 @@ export class DidaDashboardView extends ItemView {
 
   private renderTask(parent: HTMLElement, task: DashboardTask): void {
     const row = parent.createDiv({ cls: "dida-task" });
-    row.title = "点击任务可刷新当前状态";
+    row.style.setProperty("--dida-project-color", task.projectColor || "var(--interactive-accent)");
+    row.title = "点击任务可刷新当前状态，右键可打开操作菜单";
     row.addEventListener("click", () => {
       void this.refreshTask(task);
+    });
+    row.addEventListener("contextmenu", (event) => {
+      this.openTaskMenu(event, task);
     });
 
     const checkbox = row.createEl("input", {
@@ -294,7 +310,11 @@ export class DidaDashboardView extends ItemView {
     const tags = (task.tags ?? []).filter(Boolean);
 
     for (const tag of tags) {
-      meta.createSpan({ cls: "dida-task-tag", text: tag });
+      const tagEl = meta.createSpan({ cls: "dida-task-tag", text: tag });
+      const tagColor = task.tagColors?.[tag] || task.tagColors?.[tag.replace(/^#/, "")];
+      if (tagColor) {
+        tagEl.style.setProperty("--dida-tag-color", tagColor);
+      }
     }
 
     const project = meta.createSpan({ cls: "dida-task-project" });
@@ -308,6 +328,91 @@ export class DidaDashboardView extends ItemView {
     }
   }
 
+  private openTaskMenu(event: MouseEvent, task: DashboardTask): void {
+    event.preventDefault();
+    event.stopPropagation();
+
+    const menu = new Menu();
+    menu.addItem((item) =>
+      item
+        .setTitle("修改日期...")
+        .setIcon("calendar")
+        .onClick(() => this.openDateModal(task))
+    );
+    menu.addItem((item) =>
+      item
+        .setTitle("设为今天")
+        .setIcon("calendar-check")
+        .onClick(() => void this.updateTaskDate(task, startOfLocalDay(new Date())))
+    );
+    menu.addItem((item) =>
+      item
+        .setTitle("设为明天")
+        .setIcon("calendar-days")
+        .onClick(() => void this.updateTaskDate(task, addDays(startOfLocalDay(new Date()), 1)))
+    );
+    menu.addItem((item) =>
+      item
+        .setTitle("设为下周")
+        .setIcon("calendar-plus")
+        .onClick(() => void this.updateTaskDate(task, addDays(startOfLocalDay(new Date()), 7)))
+    );
+    menu.addItem((item) =>
+      item
+        .setTitle("清除日期")
+        .setIcon("calendar-x")
+        .onClick(() => void this.updateTaskDate(task, null))
+    );
+    menu.addSeparator();
+    menu.addItem((item) =>
+      item
+        .setTitle("完成任务")
+        .setIcon("check")
+        .onClick(() => void this.completeTask(task))
+    );
+    menu.addItem((item) =>
+      item
+        .setTitle("放弃任务")
+        .setIcon("trash-2")
+        .onClick(() => void this.deleteTask(task))
+    );
+    menu.showAtMouseEvent(event);
+  }
+
+  private openAddTaskModal(): void {
+    if (!this.dashboardData || this.dashboardData.projects.length === 0) {
+      new Notice("没有可用清单，无法添加任务。");
+      return;
+    }
+
+    const defaultProjectId =
+      this.selectedFilter.type === "project"
+        ? this.selectedFilter.projectId
+        : this.dashboardData.projects[0].id;
+
+    new AddTaskModal(this.plugin, this.dashboardData.projects, defaultProjectId, async (input) => {
+      await this.plugin.createTask(input);
+      new Notice(`已添加：${input.title}`);
+      await this.refresh();
+    }).open();
+  }
+
+  private openDateModal(task: DashboardTask): void {
+    new DateModal(this.plugin, task, async (date) => {
+      await this.updateTaskDate(task, date);
+    }).open();
+  }
+
+  private async updateTaskDate(task: DashboardTask, date: Date | null): Promise<void> {
+    try {
+      await this.plugin.updateTaskDate(task, date);
+      await this.refresh();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      new Notice(`无法修改日期：${message}`);
+    }
+  }
+
   private async completeTask(task: DashboardTask): Promise<void> {
     try {
       await this.plugin.completeTask(task.projectId, task.id);
@@ -317,6 +422,21 @@ export class DidaDashboardView extends ItemView {
       const message = error instanceof Error ? error.message : String(error);
       new Notice(`无法完成任务：${message}`);
       this.render();
+    }
+  }
+
+  private async deleteTask(task: DashboardTask): Promise<void> {
+    if (!window.confirm(`确定放弃并删除任务「${task.title}」吗？`)) {
+      return;
+    }
+
+    try {
+      await this.plugin.deleteTask(task.projectId, task.id);
+      new Notice(`已放弃：${task.title}`);
+      await this.refresh();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      new Notice(`无法放弃任务：${message}`);
     }
   }
 
@@ -341,4 +461,190 @@ export class DidaDashboardView extends ItemView {
 
     return true;
   }
+}
+
+class AddTaskModal extends Modal {
+  private title = "";
+  private projectId: string;
+  private dueDate = "";
+  private tags = "";
+
+  constructor(
+    private readonly plugin: DidaDashboardPlugin,
+    private readonly projects: DidaProject[],
+    defaultProjectId: string,
+    private readonly onSubmit: (input: CreateTaskInput) => Promise<void>
+  ) {
+    super(plugin.app);
+    this.projectId = defaultProjectId;
+  }
+
+  onOpen(): void {
+    const { contentEl } = this;
+    contentEl.empty();
+    contentEl.addClass("dida-modal");
+    contentEl.createEl("h2", { text: "添加任务" });
+
+    new Setting(contentEl)
+      .setName("任务")
+      .addText((text) =>
+        text
+          .setPlaceholder("输入任务名称")
+          .setValue(this.title)
+          .onChange((value) => {
+            this.title = value;
+          })
+      );
+
+    new Setting(contentEl)
+      .setName("清单")
+      .addDropdown((dropdown) => {
+        for (const project of this.projects) {
+          dropdown.addOption(project.id, project.name);
+        }
+        dropdown.setValue(this.projectId).onChange((value) => {
+          this.projectId = value;
+        });
+      });
+
+    new Setting(contentEl)
+      .setName("截止日期")
+      .setDesc("可留空")
+      .addText((text) => {
+        text.inputEl.type = "date";
+        text.setValue(this.dueDate).onChange((value) => {
+          this.dueDate = value;
+        });
+      });
+
+    new Setting(contentEl)
+      .setName("标签")
+      .setDesc("多个标签用逗号分隔")
+      .addText((text) =>
+        text
+          .setPlaceholder("Plan, Research")
+          .setValue(this.tags)
+          .onChange((value) => {
+            this.tags = value;
+          })
+      );
+
+    new Setting(contentEl)
+      .addButton((button) =>
+        button
+          .setButtonText("添加")
+          .setCta()
+          .onClick(() => {
+            void this.submit();
+          })
+      )
+      .addButton((button) =>
+        button.setButtonText("取消").onClick(() => {
+          this.close();
+        })
+      );
+  }
+
+  private async submit(): Promise<void> {
+    const title = this.title.trim();
+    if (!title) {
+      new Notice("请先输入任务名称。");
+      return;
+    }
+
+    const input: CreateTaskInput = {
+      title,
+      projectId: this.projectId,
+      tags: this.tags
+        .split(",")
+        .map((tag) => tag.trim())
+        .filter(Boolean),
+      isAllDay: true,
+      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone
+    };
+
+    if (this.dueDate) {
+      input.dueDate = toApiDate(dateInputToLocalDate(this.dueDate));
+    }
+
+    try {
+      await this.onSubmit(input);
+      this.close();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      new Notice(`添加失败：${message}`);
+    }
+  }
+}
+
+class DateModal extends Modal {
+  private dateValue = "";
+
+  constructor(
+    private readonly plugin: DidaDashboardPlugin,
+    task: DashboardTask,
+    private readonly onSubmit: (date: Date | null) => Promise<void>
+  ) {
+    super(plugin.app);
+    this.dateValue = task.dueDate ? dateToInputValue(new Date(task.dueDate)) : "";
+  }
+
+  onOpen(): void {
+    const { contentEl } = this;
+    contentEl.empty();
+    contentEl.addClass("dida-modal");
+    contentEl.createEl("h2", { text: "修改日期" });
+
+    new Setting(contentEl)
+      .setName("截止日期")
+      .setDesc("留空可清除日期")
+      .addText((text) => {
+        text.inputEl.type = "date";
+        text.setValue(this.dateValue).onChange((value) => {
+          this.dateValue = value;
+        });
+      });
+
+    new Setting(contentEl)
+      .addButton((button) =>
+        button
+          .setButtonText("保存")
+          .setCta()
+          .onClick(() => {
+            void this.submit();
+          })
+      )
+      .addButton((button) =>
+        button.setButtonText("清除日期").onClick(() => {
+          void this.submit(true);
+        })
+      )
+      .addButton((button) =>
+        button.setButtonText("取消").onClick(() => {
+          this.close();
+        })
+      );
+  }
+
+  private async submit(clear = false): Promise<void> {
+    try {
+      await this.onSubmit(clear || !this.dateValue ? null : dateInputToLocalDate(this.dateValue));
+      this.close();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      new Notice(`保存失败：${message}`);
+    }
+  }
+}
+
+function dateInputToLocalDate(value: string): Date {
+  const [year, month, day] = value.split("-").map(Number);
+  return new Date(year, month - 1, day);
+}
+
+function dateToInputValue(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
 }

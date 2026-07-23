@@ -204,6 +204,11 @@
   color: var(--dida-danger);
 }
 
+.dida-task-group--farFuture .dida-task-group__header,
+.dida-task-group--noDate .dida-task-group__header {
+  color: var(--dida-muted);
+}
+
 .dida-task-group__header h3 {
   margin: 0;
   font-size: 16px;
@@ -230,14 +235,10 @@
 
 .dida-task-list {
   margin-top: 6px;
-  border-left: 4px solid var(--dida-accent);
-}
-
-.dida-task-group--overdue .dida-task-list {
-  border-left-color: var(--dida-danger);
 }
 
 .dida-task {
+  --dida-project-color: var(--interactive-accent);
   display: grid;
   grid-template-columns: 30px minmax(180px, 1fr) minmax(180px, auto);
   gap: 10px;
@@ -245,6 +246,7 @@
   min-height: 42px;
   padding: 7px 0 7px 24px;
   border-bottom: 1px solid color-mix(in srgb, var(--dida-border) 70%, transparent);
+  box-shadow: inset 4px 0 0 var(--dida-project-color);
   cursor: pointer;
 }
 
@@ -284,11 +286,12 @@
 }
 
 .dida-task-tag {
+  --dida-tag-color: var(--interactive-accent);
   max-width: 110px;
   overflow: hidden;
   padding: 2px 8px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--interactive-accent) 22%, transparent);
+  background: color-mix(in srgb, var(--dida-tag-color) 28%, transparent);
   color: var(--text-normal);
   text-overflow: ellipsis;
 }
@@ -311,6 +314,14 @@
 .dida-settings-token {
   min-height: 90px;
   font-family: var(--font-monospace);
+}
+
+.dida-modal h2 {
+  margin-top: 0;
+}
+
+.dida-modal .setting-item {
+  border-top: 0;
 }
 
 @media (max-width: 760px) {

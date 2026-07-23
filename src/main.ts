@@ -3,12 +3,15 @@ import { DidaApiClient } from "./dida-api";
 import { DidaDashboardView, VIEW_TYPE_DIDA_DASHBOARD } from "./dashboard-view";
 import { DidaDashboardSettingTab } from "./settings-tab";
 import {
+  CreateTaskInput,
   DashboardData,
   DEFAULT_SETTINGS,
   DidaDashboardSettings,
   DidaProject,
-  DidaTask
+  DidaTask,
+  UpdateTaskInput
 } from "./types";
+import { toApiDate } from "./dida-api";
 
 export default class DidaDashboardPlugin extends Plugin {
   settings: DidaDashboardSettings = DEFAULT_SETTINGS;
@@ -82,6 +85,26 @@ export default class DidaDashboardPlugin extends Plugin {
 
   async completeTask(projectId: string, taskId: string): Promise<void> {
     await this.createClient().completeTask(projectId, taskId);
+  }
+
+  async createTask(input: CreateTaskInput): Promise<DidaTask> {
+    return this.createClient().createTask(input);
+  }
+
+  async updateTaskDate(task: DidaTask, date: Date | null): Promise<DidaTask> {
+    const updatedTask: UpdateTaskInput = {
+      ...task,
+      dueDate: date ? toApiDate(date) : null,
+      startDate: null,
+      isAllDay: Boolean(date),
+      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone
+    };
+
+    return this.createClient().updateTask(updatedTask);
+  }
+
+  async deleteTask(projectId: string, taskId: string): Promise<void> {
+    await this.createClient().deleteTask(projectId, taskId);
   }
 
   async refreshTask(projectId: string, taskId: string): Promise<DidaTask> {
