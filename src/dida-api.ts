@@ -77,7 +77,7 @@ export class DidaApiClient {
 
   async getDashboardData(upcomingDays: number, inboxNames: string[]): Promise<DashboardData> {
     const projects = (await this.listProjects()).filter((project) => !project.closed);
-    const tagColors = await this.getTagColors();
+    const tagMeta = await this.getTagMeta();
     const projectData = await Promise.all(
       projects.map(async (project) => {
         try {
@@ -96,7 +96,8 @@ export class DidaApiClient {
           projectId: task.projectId || data.project.id,
           projectName: data.project.name,
           projectColor: data.project.color,
-          tagColors
+          tagColors: tagMeta.colors,
+          tagNames: tagMeta.names
         }))
       )
       .filter((task) => !isCompleted(task))
@@ -105,19 +106,37 @@ export class DidaApiClient {
     return buildDashboardData(allTasks, projects, upcomingDays, inboxNames);
   }
 
-  private async getTagColors(): Promise<Record<string, string>> {
+  private async getTagMeta(): Promise<{
+    colors: Record<string, string>;
+    names: Record<string, string>;
+  }> {
     try {
       const tags = await this.listTags();
-      return tags.reduce<Record<string, string>>((colors, tag) => {
-        const name = tag.name || tag.label;
-        if (name && tag.color) {
-          colors[name] = tag.color;
+      return tags.reduce(
+        (meta, tag) => {
+          const displayName = tag.label || tag.name;
+          const keys = [tag.name, tag.label].filter(Boolean) as string[];
+
+          for (const key of keys) {
+            if (tag.color) {
+              meta.colors[normalizeTagKey(key)] = tag.color;
+            }
+
+            if (displayName) {
+              meta.names[normalizeTagKey(key)] = stripTagPrefix(displayName);
+            }
+          }
+
+          return meta;
+        },
+        { colors: {}, names: {} } as {
+          colors: Record<string, string>;
+          names: Record<string, string>;
         }
-        return colors;
-      }, {});
+      );
     } catch (error) {
       console.warn("Failed to load Dida tags", error);
-      return {};
+      return { colors: {}, names: {} };
     }
   }
 
@@ -379,4 +398,12 @@ function isSameDay(a: Date, b: Date): boolean {
 
 function normalizeName(value: string): string {
   return value.trim().toLocaleLowerCase();
+}
+
+export function normalizeTagKey(value: string): string {
+  return stripTagPrefix(value).trim().toLocaleLowerCase();
+}
+
+function stripTagPrefix(value: string): string {
+  return value.trim().replace(/^#/, "");
 }

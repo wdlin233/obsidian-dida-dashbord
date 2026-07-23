@@ -4,8 +4,10 @@ import {
   addDays,
   countProjectTasks,
   formatDueLabel,
+  getTaskDay,
   getRecentSevenTasks,
   groupsForTasks,
+  normalizeTagKey,
   startOfLocalDay,
   toApiDate
 } from "./dida-api";
@@ -281,7 +283,9 @@ export class DidaDashboardView extends ItemView {
   }
 
   private renderTask(parent: HTMLElement, task: DashboardTask): void {
-    const row = parent.createDiv({ cls: "dida-task" });
+    const row = parent.createDiv({
+      cls: isTaskOverdue(task) ? "dida-task dida-task--overdue" : "dida-task"
+    });
     row.style.setProperty("--dida-project-color", task.projectColor || "var(--interactive-accent)");
     row.title = "点击任务可刷新当前状态，右键可打开操作菜单";
     row.addEventListener("click", () => {
@@ -310,8 +314,12 @@ export class DidaDashboardView extends ItemView {
     const tags = (task.tags ?? []).filter(Boolean);
 
     for (const tag of tags) {
-      const tagEl = meta.createSpan({ cls: "dida-task-tag", text: tag });
-      const tagColor = task.tagColors?.[tag] || task.tagColors?.[tag.replace(/^#/, "")];
+      const tagKey = normalizeTagKey(tag);
+      const tagEl = meta.createSpan({
+        cls: "dida-task-tag",
+        text: task.tagNames?.[tagKey] || formatFallbackTagName(tag)
+      });
+      const tagColor = task.tagColors?.[tagKey];
       if (tagColor) {
         tagEl.style.setProperty("--dida-tag-color", tagColor);
       }
@@ -647,4 +655,19 @@ function dateToInputValue(date: Date): string {
   const month = String(date.getMonth() + 1).padStart(2, "0");
   const day = String(date.getDate()).padStart(2, "0");
   return `${year}-${month}-${day}`;
+}
+
+function isTaskOverdue(task: DashboardTask): boolean {
+  const taskDay = getTaskDay(task);
+  return Boolean(taskDay && taskDay < startOfLocalDay(new Date()));
+}
+
+function formatFallbackTagName(tag: string): string {
+  const clean = tag.trim().replace(/^#/, "");
+
+  if (!clean || /[A-Z]/.test(clean)) {
+    return clean;
+  }
+
+  return clean.replace(/\b[a-z]/g, (letter) => letter.toLocaleUpperCase());
 }

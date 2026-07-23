@@ -43,6 +43,7 @@ export interface DashboardTask extends DidaTask {
   projectName: string;
   projectColor?: string;
   tagColors?: Record<string, string>;
+  tagNames?: Record<string, string>;
 }
 
 export interface DidaTag {
