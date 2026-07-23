@@ -58,7 +58,7 @@ export class DidaDashboardSettingTab extends PluginSettingTab {
       .setDesc("Comma-separated project names treated as Inbox.")
       .addText((text) =>
         text
-          .setPlaceholder("Inbox,收集箱,收件箱")
+          .setPlaceholder("Inbox")
           .setValue(this.plugin.settings.inboxProjectNames)
           .onChange(async (value) => {
             this.plugin.settings.inboxProjectNames = value;

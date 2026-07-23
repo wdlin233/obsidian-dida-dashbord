@@ -10,13 +10,14 @@ export const DEFAULT_SETTINGS: DidaDashboardSettings = {
   apiToken: "",
   apiBaseUrl: "https://api.dida365.com/open/v1",
   upcomingDays: 7,
-  inboxProjectNames: "Inbox,收集箱,收件箱",
+  inboxProjectNames: "Inbox",
   autoOpenDashboard: false
 };
 
 export interface DidaProject {
   id: string;
   name: string;
+  color?: string;
   closed?: boolean;
   groupId?: string;
   kind?: string;
@@ -28,6 +29,7 @@ export interface DidaTask {
   title: string;
   content?: string;
   desc?: string;
+  tags?: string[];
   priority?: number;
   status?: number;
   startDate?: string;
@@ -39,6 +41,7 @@ export interface DidaTask {
 
 export interface DashboardTask extends DidaTask {
   projectName: string;
+  projectColor?: string;
 }
 
 export interface DidaProjectData {
@@ -47,10 +50,21 @@ export interface DidaProjectData {
   columns?: unknown[];
 }
 
+export interface DashboardGroup {
+  id: "overdue" | "today" | "tomorrow" | "nextSeven" | "noDate";
+  title: string;
+  tasks: DashboardTask[];
+}
+
 export interface DashboardData {
-  todayActive: DashboardTask[];
-  todayCompleted: DashboardTask[];
-  upcoming: DashboardTask[];
+  allTasks: DashboardTask[];
+  projects: DidaProject[];
+  groups: DashboardGroup[];
+  overdue: DashboardTask[];
+  today: DashboardTask[];
+  tomorrow: DashboardTask[];
+  nextSeven: DashboardTask[];
+  noDate: DashboardTask[];
   inbox: DashboardTask[];
   fetchedAt: Date;
 }

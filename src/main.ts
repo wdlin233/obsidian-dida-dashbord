@@ -56,7 +56,7 @@ export default class DidaDashboardPlugin extends Plugin {
 
   async activateView(): Promise<void> {
     const leaves = this.app.workspace.getLeavesOfType(VIEW_TYPE_DIDA_DASHBOARD);
-    const leaf = leaves[0] ?? this.app.workspace.getRightLeaf(false);
+    const leaf = leaves[0] ?? this.app.workspace.getLeaf(true);
 
     if (!leaf) {
       new Notice("Could not open Dida Dashboard.");

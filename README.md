@@ -15,8 +15,9 @@ An MVP Obsidian plugin that embeds a Dida365 task dashboard in Obsidian.
 - Configure a Dida365 Open API access token.
 - Test the API connection.
 - Open a `Dida Dashboard` view from the left ribbon.
-- Show Today, Upcoming, and Inbox tasks.
-- Show task completion state, priority, project name, and due time.
+- Show All, Today, Next 7 Days, Inbox, and project-list views.
+- Show active tasks grouped by overdue, today, tomorrow, next 7 days, and no date.
+- Show tags, project/list name, and due time.
 - Complete active tasks through the Dida365 Open API.
 - Manually refresh task data.
 

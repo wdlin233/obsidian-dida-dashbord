@@ -1,6 +1,7 @@
 import { requestUrl } from "obsidian";
 import {
   DashboardData,
+  DashboardGroup,
   DashboardTask,
   DidaProject,
   DidaProjectData,
@@ -65,15 +66,19 @@ export class DidaApiClient {
       })
     );
 
-    const allTasks = projectData.flatMap((data) =>
-      (data.tasks ?? []).map((task) => ({
-        ...task,
-        projectId: task.projectId || data.project.id,
-        projectName: data.project.name
-      }))
-    );
+    const allTasks = projectData
+      .flatMap((data) =>
+        (data.tasks ?? []).map((task) => ({
+          ...task,
+          projectId: task.projectId || data.project.id,
+          projectName: data.project.name,
+          projectColor: data.project.color
+        }))
+      )
+      .filter((task) => !isCompleted(task))
+      .sort(compareTasks);
 
-    return buildDashboardData(allTasks, upcomingDays, inboxNames);
+    return buildDashboardData(allTasks, projects, upcomingDays, inboxNames);
   }
 
   private async request<T>(path: string, method = "GET"): Promise<T> {
@@ -105,86 +110,118 @@ export class DidaApiClient {
 }
 
 export function buildDashboardData(
-  tasks: DashboardTask[],
+  allTasks: DashboardTask[],
+  projects: DidaProject[],
   upcomingDays: number,
   inboxNames: string[]
 ): DashboardData {
   const today = startOfLocalDay(new Date());
+  const tomorrow = addDays(today, 1);
   const upcomingEnd = addDays(today, upcomingDays);
   const normalizedInboxNames = inboxNames.map(normalizeName).filter(Boolean);
 
-  const sortedTasks = [...tasks].sort(compareTasks);
-  const todayActive: DashboardTask[] = [];
-  const todayCompleted: DashboardTask[] = [];
-  const upcoming: DashboardTask[] = [];
-  const inbox: DashboardTask[] = [];
+  const overdue = allTasks.filter((task) => {
+    const taskDate = getTaskDay(task);
+    return Boolean(taskDate && taskDate < today);
+  });
 
-  for (const task of sortedTasks) {
-    const taskDate = getTaskDate(task);
-    const completedDate = getDateOnly(task.completedTime);
-    const isDone = isCompleted(task);
+  const todayTasks = allTasks.filter((task) => {
+    const taskDate = getTaskDay(task);
+    return Boolean(taskDate && isSameDay(taskDate, today));
+  });
 
-    if (taskDate && isSameDay(taskDate, today)) {
-      if (isDone) {
-        todayCompleted.push(task);
-      } else {
-        todayActive.push(task);
-      }
-    } else if (isDone && completedDate && isSameDay(completedDate, today)) {
-      todayCompleted.push(task);
-    }
+  const tomorrowTasks = allTasks.filter((task) => {
+    const taskDate = getTaskDay(task);
+    return Boolean(taskDate && isSameDay(taskDate, tomorrow));
+  });
 
-    if (!isDone && taskDate && taskDate > today && taskDate <= upcomingEnd) {
-      upcoming.push(task);
-    }
+  const nextSeven = allTasks.filter((task) => {
+    const taskDate = getTaskDay(task);
+    return Boolean(taskDate && taskDate > tomorrow && taskDate <= upcomingEnd);
+  });
 
-    if (!isDone && normalizedInboxNames.includes(normalizeName(task.projectName))) {
-      inbox.push(task);
-    }
-  }
+  const noDate = allTasks.filter((task) => !getTaskDay(task));
+  const inbox = allTasks.filter((task) =>
+    normalizedInboxNames.includes(normalizeName(task.projectName))
+  );
+
+  const groups: DashboardGroup[] = [
+    { id: "overdue", title: "已过期", tasks: overdue },
+    { id: "today", title: "今天", tasks: todayTasks },
+    { id: "tomorrow", title: "明天", tasks: tomorrowTasks },
+    { id: "nextSeven", title: "最近7天", tasks: nextSeven },
+    { id: "noDate", title: "无日期", tasks: noDate }
+  ];
 
   return {
-    todayActive,
-    todayCompleted,
-    upcoming,
+    allTasks,
+    projects,
+    groups,
+    overdue,
+    today: todayTasks,
+    tomorrow: tomorrowTasks,
+    nextSeven,
+    noDate,
     inbox,
     fetchedAt: new Date()
   };
+}
+
+export function groupsForTasks(tasks: DashboardTask[]): DashboardGroup[] {
+  const today = startOfLocalDay(new Date());
+  const tomorrow = addDays(today, 1);
+  const upcomingEnd = addDays(today, 7);
+
+  return [
+    {
+      id: "overdue",
+      title: "已过期",
+      tasks: tasks.filter((task) => {
+        const taskDate = getTaskDay(task);
+        return Boolean(taskDate && taskDate < today);
+      })
+    },
+    {
+      id: "today",
+      title: "今天",
+      tasks: tasks.filter((task) => {
+        const taskDate = getTaskDay(task);
+        return Boolean(taskDate && isSameDay(taskDate, today));
+      })
+    },
+    {
+      id: "tomorrow",
+      title: "明天",
+      tasks: tasks.filter((task) => {
+        const taskDate = getTaskDay(task);
+        return Boolean(taskDate && isSameDay(taskDate, tomorrow));
+      })
+    },
+    {
+      id: "nextSeven",
+      title: "最近7天",
+      tasks: tasks.filter((task) => {
+        const taskDate = getTaskDay(task);
+        return Boolean(taskDate && taskDate > tomorrow && taskDate <= upcomingEnd);
+      })
+    },
+    {
+      id: "noDate",
+      title: "无日期",
+      tasks: tasks.filter((task) => !getTaskDay(task))
+    }
+  ];
 }
 
 export function isCompleted(task: DidaTask): boolean {
   return Boolean(task.completedTime) || (typeof task.status === "number" && task.status !== 0);
 }
 
-export function priorityLabel(priority?: number): string {
-  if (priority === 5) {
-    return "High";
-  }
-
-  if (priority === 3) {
-    return "Medium";
-  }
-
-  if (priority === 1) {
-    return "Low";
-  }
-
-  return "None";
-}
-
-export function priorityClass(priority?: number): string {
-  if (priority === 5 || priority === 3 || priority === 1) {
-    return String(priority);
-  }
-
-  return "0";
-}
-
 export function formatDueLabel(task: DidaTask): string {
   const value = task.dueDate || task.startDate;
 
   if (!value) {
-    return "No due date";
+    return "";
   }
 
   const date = new Date(value);
@@ -197,25 +234,41 @@ export function formatDueLabel(task: DidaTask): string {
   const taskDay = startOfLocalDay(date);
 
   if (isSameDay(taskDay, today)) {
-    return task.isAllDay ? "Today" : `Today ${formatTime(date)}`;
+    return task.isAllDay ? "今天" : `今天 ${formatTime(date)}`;
   }
 
   if (isSameDay(taskDay, addDays(today, 1))) {
-    return task.isAllDay ? "Tomorrow" : `Tomorrow ${formatTime(date)}`;
+    return task.isAllDay ? "明天" : `明天 ${formatTime(date)}`;
   }
 
-  const dateLabel = new Intl.DateTimeFormat(undefined, {
+  return new Intl.DateTimeFormat(undefined, {
     month: "short",
     day: "numeric",
     weekday: "short"
   }).format(date);
-
-  return task.isAllDay ? dateLabel : `${dateLabel} ${formatTime(date)}`;
 }
 
-function compareTasks(a: DashboardTask, b: DashboardTask): number {
-  const dateA = getTaskDate(a)?.getTime() ?? Number.MAX_SAFE_INTEGER;
-  const dateB = getTaskDate(b)?.getTime() ?? Number.MAX_SAFE_INTEGER;
+export function getTaskDay(task: DidaTask): Date | null {
+  return getDateOnly(task.dueDate || task.startDate);
+}
+
+export function isDueBetween(task: DidaTask, start: Date, end: Date): boolean {
+  const taskDate = getTaskDay(task);
+  return Boolean(taskDate && taskDate >= start && taskDate <= end);
+}
+
+export function getRecentSevenTasks(tasks: DashboardTask[]): DashboardTask[] {
+  const today = startOfLocalDay(new Date());
+  return tasks.filter((task) => isDueBetween(task, today, addDays(today, 7)));
+}
+
+export function countProjectTasks(tasks: DashboardTask[], projectId: string): number {
+  return tasks.filter((task) => task.projectId === projectId).length;
+}
+
+export function compareTasks(a: DashboardTask, b: DashboardTask): number {
+  const dateA = getTaskDay(a)?.getTime() ?? Number.MAX_SAFE_INTEGER;
+  const dateB = getTaskDay(b)?.getTime() ?? Number.MAX_SAFE_INTEGER;
 
   if (dateA !== dateB) {
     return dateA - dateB;
@@ -224,8 +277,14 @@ function compareTasks(a: DashboardTask, b: DashboardTask): number {
   return (b.priority ?? 0) - (a.priority ?? 0) || a.title.localeCompare(b.title);
 }
 
-function getTaskDate(task: DidaTask): Date | null {
-  return getDateOnly(task.dueDate || task.startDate);
+export function startOfLocalDay(date: Date): Date {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate());
+}
+
+export function addDays(date: Date, days: number): Date {
+  const next = new Date(date);
+  next.setDate(next.getDate() + days);
+  return next;
 }
 
 function getDateOnly(value?: string): Date | null {
@@ -247,16 +306,6 @@ function formatTime(date: Date): string {
     hour: "2-digit",
     minute: "2-digit"
   }).format(date);
-}
-
-function startOfLocalDay(date: Date): Date {
-  return new Date(date.getFullYear(), date.getMonth(), date.getDate());
-}
-
-function addDays(date: Date, days: number): Date {
-  const next = new Date(date);
-  next.setDate(next.getDate() + days);
-  return next;
 }
 
 function isSameDay(a: Date, b: Date): boolean {
