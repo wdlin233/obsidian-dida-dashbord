@@ -1,8 +1,16 @@
 node_modules/
 .DS_Store
 
+# Local secrets and Obsidian plugin runtime settings
+data.json
+.env
+.env.*
+.npmrc
+
 # Local development output
 *.log
+dist/
+coverage/
 
 # Keep main.js when packaging the plugin manually; ignore sourcemaps if dev builds create them.
 *.map
