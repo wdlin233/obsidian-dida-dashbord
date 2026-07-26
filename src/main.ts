@@ -75,7 +75,7 @@ export default class DidaDashboardPlugin extends Plugin {
     const inboxNames = this.settings.inboxProjectNames
       .split(",")
       .map((name) => name.trim())
-      .filter(Boolean);
+      .filter(isNonEmptyString);
 
     return this.createClient().getDashboardData(this.settings.upcomingDays, inboxNames);
   }
@@ -117,9 +117,32 @@ export default class DidaDashboardPlugin extends Plugin {
 }
 
 function getSettingsObject(value: unknown): Partial<DidaDashboardSettings> {
-  if (value && typeof value === "object") {
-    return value as Partial<DidaDashboardSettings>;
+  if (!value || typeof value !== "object") {
+    return {};
   }
 
-  return {};
+  const record = value as Record<string, unknown>;
+  const settings: Partial<DidaDashboardSettings> = {};
+
+  if (typeof record.apiToken === "string") {
+    settings.apiToken = record.apiToken;
+  }
+  if (typeof record.apiBaseUrl === "string") {
+    settings.apiBaseUrl = record.apiBaseUrl;
+  }
+  if (typeof record.upcomingDays === "number") {
+    settings.upcomingDays = record.upcomingDays;
+  }
+  if (typeof record.inboxProjectNames === "string") {
+    settings.inboxProjectNames = record.inboxProjectNames;
+  }
+  if (typeof record.autoOpenDashboard === "boolean") {
+    settings.autoOpenDashboard = record.autoOpenDashboard;
+  }
+
+  return settings;
+}
+
+function isNonEmptyString(value: string): boolean {
+  return value.length > 0;
 }

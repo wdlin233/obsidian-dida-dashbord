@@ -311,7 +311,7 @@ export class DidaDashboardView extends ItemView {
     row.createDiv({ cls: "dida-task__title", text: task.title || "(Untitled task)" });
 
     const meta = row.createDiv({ cls: "dida-task__meta" });
-    const tags = (task.tags ?? []).filter(Boolean);
+    const tags = (task.tags ?? []).filter(isNonEmptyString);
 
     for (const tag of tags) {
       const tagKey = normalizeTagKey(tag);
@@ -568,7 +568,7 @@ class AddTaskModal extends Modal {
       tags: this.tags
         .split(",")
         .map((tag) => tag.trim())
-        .filter(Boolean),
+        .filter(isNonEmptyString),
       isAllDay: true,
       timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone
     };
@@ -669,7 +669,7 @@ class DeleteTaskModal extends Modal {
       .addButton((button) =>
         button
           .setButtonText("删除")
-          .setWarning()
+          .setDestructive()
           .onClick(() => {
             void this.confirm();
           })
@@ -694,17 +694,28 @@ class DeleteTaskModal extends Modal {
 
 function dateInputToLocalDate(value: string): Date {
   const parts = value.split("-");
-  const year = Number.parseInt(parts[0] ?? "", 10);
-  const month = Number.parseInt(parts[1] ?? "", 10);
-  const day = Number.parseInt(parts[2] ?? "", 10);
+  const yearPart: string = parts.at(0) ?? "";
+  const monthPart: string = parts.at(1) ?? "";
+  const dayPart: string = parts.at(2) ?? "";
+  const year = Number.parseInt(yearPart, 10);
+  const month = Number.parseInt(monthPart, 10);
+  const day = Number.parseInt(dayPart, 10);
   return new Date(year, month - 1, day);
 }
 
 function dateToInputValue(date: Date): string {
   const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
+  const month = padDatePart(date.getMonth() + 1);
+  const day = padDatePart(date.getDate());
   return `${year}-${month}-${day}`;
+}
+
+function padDatePart(value: number): string {
+  if (value < 10) {
+    return `0${value}`;
+  }
+
+  return `${value}`;
 }
 
 function isTaskOverdue(task: DashboardTask): boolean {
@@ -720,4 +731,8 @@ function formatFallbackTagName(tag: string): string {
   }
 
   return clean.replace(/\b[a-z]/g, (letter) => letter.toLocaleUpperCase());
+}
+
+function isNonEmptyString(value: string): boolean {
+  return value.length > 0;
 }

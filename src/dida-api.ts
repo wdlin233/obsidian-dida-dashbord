@@ -89,16 +89,29 @@ export class DidaApiClient {
       })
     );
 
-    const allTasks = projectData
-      .flatMap((data) =>
-        (data.tasks ?? []).map((task) => ({
-          ...task,
-          projectId: task.projectId || data.project.id,
-          projectName: data.project.name,
-          projectColor: data.project.color,
-          tagColors: tagMeta.colors,
-          tagNames: tagMeta.names
-        }))
+    const allTasks: DashboardTask[] = projectData
+      .flatMap((data): DashboardTask[] =>
+        (data.tasks ?? []).map((task): DashboardTask => {
+          return {
+            id: task.id,
+            projectId: task.projectId || data.project.id,
+            title: task.title,
+            content: task.content,
+            desc: task.desc,
+            tags: task.tags,
+            priority: task.priority,
+            status: task.status,
+            startDate: task.startDate,
+            dueDate: task.dueDate,
+            completedTime: task.completedTime,
+            timeZone: task.timeZone,
+            isAllDay: task.isAllDay,
+            projectName: data.project.name,
+            projectColor: data.project.color,
+            tagColors: tagMeta.colors,
+            tagNames: tagMeta.names
+          };
+        })
       )
       .filter((task) => !isCompleted(task))
       .sort(compareTasks);
@@ -184,7 +197,7 @@ export function buildDashboardData(
   const today = startOfLocalDay(new Date());
   const tomorrow = addDays(today, 1);
   const upcomingEnd = addDays(today, upcomingDays);
-  const normalizedInboxNames = inboxNames.map(normalizeName).filter(Boolean);
+  const normalizedInboxNames = inboxNames.map(normalizeName).filter(isNonEmptyString);
 
   const overdue = allTasks.filter((task) => {
     const taskDate = getTaskDay(task);
