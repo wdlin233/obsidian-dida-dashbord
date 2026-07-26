@@ -1,7 +1,7 @@
 {
   "id": "dida-dashboard",
   "name": "Dida Dashboard",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "minAppVersion": "1.13.0",
   "description": "Show Dida365 tasks without syncing them into Markdown.",
   "author": "wdlin",

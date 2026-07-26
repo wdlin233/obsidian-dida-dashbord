@@ -77,7 +77,7 @@ export default class DidaDashboardPlugin extends Plugin {
       .map((name) => name.trim())
       .filter(isNonEmptyString);
 
-    return this.createClient().getDashboardData(this.settings.upcomingDays, inboxNames);
+    return this.createClient().getDashboardData(DEFAULT_SETTINGS.upcomingDays, inboxNames);
   }
 
   async completeTask(projectId: string, taskId: string): Promise<void> {
@@ -129,9 +129,6 @@ function getSettingsObject(value: unknown): Partial<DidaDashboardSettings> {
   }
   if (typeof record.apiBaseUrl === "string") {
     settings.apiBaseUrl = record.apiBaseUrl;
-  }
-  if (typeof record.upcomingDays === "number") {
-    settings.upcomingDays = record.upcomingDays;
   }
   if (typeof record.inboxProjectNames === "string") {
     settings.inboxProjectNames = record.inboxProjectNames;
