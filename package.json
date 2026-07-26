@@ -1,7 +1,7 @@
 {
   "name": "obsidian-dida-dashboard",
-  "version": "0.1.0",
-  "description": "Obsidian plugin that embeds a Dida365 task dashboard without syncing tasks into Markdown.",
+  "version": "0.1.1",
+  "description": "Dida365/TickTick task dashboard without syncing tasks into Markdown.",
   "main": "main.js",
   "scripts": {
     "dev": "node esbuild.config.mjs",
@@ -13,11 +13,10 @@
     "ticktick",
     "tasks"
   ],
-  "author": "",
+  "author": "wdlin",
   "license": "MIT",
   "devDependencies": {
     "@types/node": "^20.14.10",
-    "builtin-modules": "^3.3.0",
     "esbuild": "^0.23.0",
     "obsidian": "^1.6.7",
     "tslib": "^2.6.3",

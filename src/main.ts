@@ -29,8 +29,8 @@ export default class DidaDashboardPlugin extends Plugin {
     });
 
     this.addCommand({
-      id: "open-dida-dashboard",
-      name: "Open Dida Dashboard",
+      id: "open-dashboard",
+      name: "Open dashboard",
       callback: () => {
         void this.activateView();
       }
@@ -45,12 +45,9 @@ export default class DidaDashboardPlugin extends Plugin {
     }
   }
 
-  onunload(): void {
-    this.app.workspace.detachLeavesOfType(VIEW_TYPE_DIDA_DASHBOARD);
-  }
-
   async loadSettings(): Promise<void> {
-    this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
+    const loadedData: unknown = await this.loadData();
+    this.settings = Object.assign({}, DEFAULT_SETTINGS, getSettingsObject(loadedData));
   }
 
   async saveSettings(): Promise<void> {
@@ -67,7 +64,7 @@ export default class DidaDashboardPlugin extends Plugin {
     }
 
     await leaf.setViewState({ type: VIEW_TYPE_DIDA_DASHBOARD, active: true });
-    this.app.workspace.revealLeaf(leaf);
+    this.app.workspace.setActiveLeaf(leaf, { focus: true });
   }
 
   async testConnection(): Promise<DidaProject[]> {
@@ -117,4 +114,12 @@ export default class DidaDashboardPlugin extends Plugin {
       apiToken: this.settings.apiToken
     });
   }
+}
+
+function getSettingsObject(value: unknown): Partial<DidaDashboardSettings> {
+  if (value && typeof value === "object") {
+    return value as Partial<DidaDashboardSettings>;
+  }
+
+  return {};
 }

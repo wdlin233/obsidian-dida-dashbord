@@ -382,7 +382,7 @@ export class DidaDashboardView extends ItemView {
       item
         .setTitle("放弃任务")
         .setIcon("trash-2")
-        .onClick(() => void this.deleteTask(task))
+        .onClick(() => this.openDeleteTaskModal(task))
     );
     menu.showAtMouseEvent(event);
   }
@@ -411,6 +411,12 @@ export class DidaDashboardView extends ItemView {
     }).open();
   }
 
+  private openDeleteTaskModal(task: DashboardTask): void {
+    new DeleteTaskModal(this.plugin, task, async () => {
+      await this.deleteTask(task);
+    }).open();
+  }
+
   private async updateTaskDate(task: DashboardTask, date: Date | null): Promise<void> {
     try {
       await this.plugin.updateTaskDate(task, date);
@@ -434,10 +440,6 @@ export class DidaDashboardView extends ItemView {
   }
 
   private async deleteTask(task: DashboardTask): Promise<void> {
-    if (!window.confirm(`确定放弃并删除任务「${task.title}」吗？`)) {
-      return;
-    }
-
     try {
       await this.plugin.deleteTask(task.projectId, task.id);
       new Notice(`已放弃：${task.title}`);
@@ -645,8 +647,56 @@ class DateModal extends Modal {
   }
 }
 
+class DeleteTaskModal extends Modal {
+  constructor(
+    private readonly plugin: DidaDashboardPlugin,
+    private readonly task: DashboardTask,
+    private readonly onConfirm: () => Promise<void>
+  ) {
+    super(plugin.app);
+  }
+
+  onOpen(): void {
+    const { contentEl } = this;
+    contentEl.empty();
+    contentEl.addClass("dida-modal");
+    contentEl.createEl("h2", { text: "放弃任务" });
+    contentEl.createEl("p", {
+      text: `确定放弃并删除任务「${this.task.title}」吗？`
+    });
+
+    new Setting(contentEl)
+      .addButton((button) =>
+        button
+          .setButtonText("删除")
+          .setWarning()
+          .onClick(() => {
+            void this.confirm();
+          })
+      )
+      .addButton((button) =>
+        button.setButtonText("取消").onClick(() => {
+          this.close();
+        })
+      );
+  }
+
+  private async confirm(): Promise<void> {
+    try {
+      await this.onConfirm();
+      this.close();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      new Notice(`删除失败：${message}`);
+    }
+  }
+}
+
 function dateInputToLocalDate(value: string): Date {
-  const [year, month, day] = value.split("-").map(Number);
+  const parts = value.split("-");
+  const year = Number.parseInt(parts[0] ?? "", 10);
+  const month = Number.parseInt(parts[1] ?? "", 10);
+  const day = Number.parseInt(parts[2] ?? "", 10);
   return new Date(year, month - 1, day);
 }
 

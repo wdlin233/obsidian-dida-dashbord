@@ -78,7 +78,7 @@ export class DidaApiClient {
   async getDashboardData(upcomingDays: number, inboxNames: string[]): Promise<DashboardData> {
     const projects = (await this.listProjects()).filter((project) => !project.closed);
     const tagMeta = await this.getTagMeta();
-    const projectData = await Promise.all(
+    const projectData: DidaProjectData[] = await Promise.all(
       projects.map(async (project) => {
         try {
           return await this.getProjectData(project.id);
@@ -115,7 +115,7 @@ export class DidaApiClient {
       return tags.reduce(
         (meta, tag) => {
           const displayName = tag.label || tag.name;
-          const keys = [tag.name, tag.label].filter(Boolean) as string[];
+          const keys = [tag.name, tag.label].filter(isNonEmptyString);
 
           for (const key of keys) {
             if (tag.color) {
@@ -129,10 +129,7 @@ export class DidaApiClient {
 
           return meta;
         },
-        { colors: {}, names: {} } as {
-          colors: Record<string, string>;
-          names: Record<string, string>;
-        }
+        createEmptyTagMeta()
       );
     } catch (error) {
       console.warn("Failed to load Dida tags", error);
@@ -166,8 +163,16 @@ export class DidaApiClient {
       return undefined as T;
     }
 
-    return response.json as T;
+    const data: unknown = JSON.parse(response.text);
+    return data as T;
   }
+}
+
+function createEmptyTagMeta(): {
+  colors: Record<string, string>;
+  names: Record<string, string>;
+} {
+  return { colors: {}, names: {} };
 }
 
 export function buildDashboardData(
@@ -398,6 +403,10 @@ function isSameDay(a: Date, b: Date): boolean {
 
 function normalizeName(value: string): string {
   return value.trim().toLocaleLowerCase();
+}
+
+function isNonEmptyString(value: string | undefined): value is string {
+  return typeof value === "string" && value.length > 0;
 }
 
 export function normalizeTagKey(value: string): string {
